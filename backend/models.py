@@ -63,6 +63,7 @@ class Owner(SQLModel, table=True):
     name: str
     available_minutes: int | None = Field(default=None)
     created_at: datetime = Field(default_factory=datetime.utcnow)
+    access_code_hash: str | None = Field(default=None, unique=True, index=True)
 
 
 class OwnerCreate(SQLModel):
