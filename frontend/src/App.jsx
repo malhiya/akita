@@ -13,7 +13,7 @@ import { Button, Card, Chip, Field, Section, Segmented } from "./ui";
 import { CATEGORIES, DAYS, PRIORITY_ORDER, describeSchedule, formatError } from "./taskOptions";
 import { PRIORITY_STYLES } from "./priorities";
 import { petColorFor } from "./petColors";
-import { apiFetch } from "./api";
+import { apiFetch, getAccessCode, saveAccessCode } from "./api";
 
 const EMPTY_TASK = {
   name: "",
@@ -119,26 +119,23 @@ function App() {
   const refreshPets = () => setPetsVersion((v) => v + 1);
   const refreshTasks = () => setTasksVersion((v) => v + 1);
 
+  // Who is signed in: the stored access code says. No code means the welcome screen.
+  // (A stored code the server rejects is cleared by apiFetch, which reloads the page.)
   useEffect(() => {
+    let cancelled = false;
     async function loadOwner() {
-      const storedId = localStorage.getItem("ownerId");
-      let ownerData;
-      if (storedId) {
-        const res = await apiFetch(`/owners/${storedId}`);
-        ownerData = await res.json();
-      } else {
-        const res = await apiFetch(`/owners`, {
-          method: "POST",
-          headers: JSON_HEADERS,
-          body: JSON.stringify({ name: "New Owner" }),
-        });
-        ownerData = await res.json();
-        localStorage.setItem("ownerId", ownerData.id);
+      localStorage.removeItem("ownerId"); // left over from before access codes
+      try {
+        if (getAccessCode()) {
+          const res = await apiFetch("/me");
+          if (res.ok && !cancelled) setOwner(await res.json());
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-      setOwner(ownerData);
-      setLoading(false);
     }
     loadOwner();
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
@@ -187,6 +184,19 @@ function App() {
         ? prev
         : next
     );
+  }
+
+  // Temporary until the home screen (F2): create a guest and keep its access code.
+  async function startAsGuest() {
+    const res = await apiFetch("/owners", {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ name: "New Owner" }),
+      accessCode: null, // creating a guest is public: never send an old code with it
+    });
+    const created = await res.json();
+    saveAccessCode(created.access_code);
+    setOwner({ id: created.id, name: created.name });
   }
 
   async function handleAddPet(e) {
@@ -289,6 +299,20 @@ function App() {
     return (
       <div className="ak-app">
         <p className="ak-main">Loading...</p>
+      </div>
+    );
+  }
+
+  // Not signed in: a plain welcome card until the real home screen arrives (F2).
+  if (!owner) {
+    return (
+      <div className="ak-app">
+        <main className="ak-main">
+          <Card title="Welcome to Akita">
+            <p>Akita builds a care schedule for your pets. No account needed.</p>
+            <Button variant="primary" onClick={startAsGuest}>Get started</Button>
+          </Card>
+        </main>
       </div>
     );
   }
