@@ -6,6 +6,8 @@ import CalendarUpload from "./CalendarUpload";
 import SharePanel from "./SharePanel";
 import TopBar from "./TopBar";
 import TaskModal from "./TaskModal";
+import Home from "./Home";
+import MeetPets from "./MeetPets";
 import Avatar from "./Avatar";
 import { NoteIcon, PencilIcon } from "./icons";
 import { PriorityDot, PriorityPill } from "./PriorityBadge";
@@ -91,6 +93,8 @@ function hourLabel(h) {
 function App() {
   const [owner, setOwner] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [screen, setScreen] = useState("home"); // which signed-out screen: "home" or "meet"
+  const guestRef = useRef(null); // a guest being set up, so a retry doesn't create a second one
   const [pets, setPets] = useState([]);
   const [newPet, setNewPet] = useState(EMPTY_PET);
   const [selectedPetId, setSelectedPetId] = useState(null); // pet the tasks list shows (null = all)
@@ -119,7 +123,7 @@ function App() {
   const refreshPets = () => setPetsVersion((v) => v + 1);
   const refreshTasks = () => setTasksVersion((v) => v + 1);
 
-  // Who is signed in: the stored access code says. No code means the welcome screen.
+  // Who is signed in: the stored access code says. No code means the home screen.
   // (A stored code the server rejects is cleared by apiFetch, which reloads the page.)
   useEffect(() => {
     let cancelled = false;
@@ -186,17 +190,37 @@ function App() {
     );
   }
 
-  // Temporary until the home screen (F2): create a guest and keep its access code.
-  async function startAsGuest() {
-    const res = await apiFetch("/owners", {
-      method: "POST",
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ name: "New Owner" }),
-      accessCode: null, // creating a guest is public: never send an old code with it
-    });
-    const created = await res.json();
-    saveAccessCode(created.access_code);
-    setOwner({ id: created.id, name: created.name });
+  // First run: create the guest, keep its access code, add the starting pets, then open the app.
+  // Throws an Error with a friendly message if a step fails; calling it again carries on from
+  // where it stopped (it assumes the pets list is unchanged between tries).
+  async function createGuest(name, petsToAdd) {
+    if (!guestRef.current) {
+      const res = await apiFetch("/owners", {
+        method: "POST",
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ name }),
+        accessCode: null, // creating a guest is public: never send an old code with it
+      });
+      if (!res.ok) throw new Error("Couldn't set things up. Please try again.");
+      const created = await res.json();
+      saveAccessCode(created.access_code);
+      guestRef.current = { id: created.id, name: created.name, added: 0 };
+    }
+
+    const guest = guestRef.current;
+    while (guest.added < petsToAdd.length) {
+      const pet = petsToAdd[guest.added];
+      const res = await apiFetch(`/owners/${guest.id}/pets`, {
+        method: "POST",
+        headers: JSON_HEADERS,
+        body: JSON.stringify(pet),
+      });
+      if (!res.ok) throw new Error(`Couldn't add ${pet.name}. Please try again.`);
+      guest.added += 1;
+    }
+
+    guestRef.current = null;
+    setOwner({ id: guest.id, name: guest.name });
   }
 
   async function handleAddPet(e) {
@@ -303,17 +327,12 @@ function App() {
     );
   }
 
-  // Not signed in: a plain welcome card until the real home screen arrives (F2).
+  // Not signed in: the home screen, then "Meet your pets" for a new guest.
   if (!owner) {
-    return (
-      <div className="ak-app">
-        <main className="ak-main">
-          <Card title="Welcome to Akita">
-            <p>Akita builds a care schedule for your pets. No account needed.</p>
-            <Button variant="primary" onClick={startAsGuest}>Get started</Button>
-          </Card>
-        </main>
-      </div>
+    return screen === "meet" ? (
+      <MeetPets onBack={() => setScreen("home")} onFinish={createGuest} />
+    ) : (
+      <Home onStart={() => setScreen("meet")} />
     );
   }
 

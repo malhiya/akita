@@ -1145,3 +1145,237 @@ body {
 .ak-app .ak-info-box li + li {
   margin-top: 4px;
 }
+
+/* ---------- first run: home and meet your pets ---------- */
+.ak-app .ak-home {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 28px 32px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 56px;
+}
+.ak-app .ak-home-top,
+.ak-app .ak-meet-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ak-app .ak-home-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ak-app .ak-home-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 18px;
+  background: var(--ak-sage);
+}
+.ak-app .ak-home-name {
+  font: 600 28px var(--ak-font-head);
+}
+
+.ak-app .ak-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 48px;
+}
+.ak-app .ak-hero-copy {
+  flex: 1 1 440px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 22px;
+}
+.ak-app .ak-hero-badge {
+  display: inline-block;
+  padding: 8px 16px;
+  border-radius: 20px;
+  background: #FAE7A2;
+  font-size: 15px;
+  font-weight: 800;
+}
+.ak-app .ak-hero h1 {
+  margin: 0;
+  font: 600 clamp(40px, 6vw, 62px) / 1.05 var(--ak-font-head);
+}
+.ak-app .ak-hero-lead {
+  margin: 0;
+  max-width: 520px;
+  font-size: 20px;
+  line-height: 1.5;
+  color: var(--ak-muted);
+}
+.ak-app .ak-hero-note {
+  margin: 0;
+  max-width: 480px;
+  font-size: 15px;
+  color: var(--ak-muted);
+}
+.ak-app .ak-btn.ak-home-cta {
+  height: 58px;
+  padding: 0 34px;
+  border-radius: 29px;
+  font-size: 18px;
+}
+.ak-app .ak-hero-card {
+  flex: 1 1 380px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px;
+  border-radius: 32px;
+  background: #fff;
+  box-shadow: 0 12px 40px rgba(120, 100, 60, 0.14);
+}
+.ak-app .ak-hero-label {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ak-muted);
+}
+.ak-app .ak-hero-label + .ak-hero-typed + .ak-hero-label {
+  margin-top: 6px;
+}
+.ak-app .ak-hero-typed {
+  padding: 14px 20px;
+  border-radius: 26px;
+  border: 2px solid var(--ak-border);
+  background: var(--ak-bg);
+  font-size: 17px;
+}
+.ak-app .ak-hero-event {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 12px 18px;
+  border-radius: 18px;
+}
+.ak-app .ak-hero-event b {
+  font-size: 16px;
+  font-weight: 800;
+}
+.ak-app .ak-hero-event span {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ak-muted);
+}
+
+.ak-app .ak-features {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 20px;
+}
+.ak-app .ak-feature {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 26px;
+  border-radius: 28px;
+  background: #fff;
+  box-shadow: 0 8px 30px rgba(120, 100, 60, 0.08);
+}
+.ak-app .ak-home-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  color: var(--ak-ink);
+}
+.ak-app .ak-feature h2 {
+  margin: 0;
+  font: 600 22px var(--ak-font-head);
+}
+.ak-app .ak-feature p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ak-muted);
+}
+.ak-app .ak-home-foot {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ak-muted);
+}
+
+.ak-app .ak-meet {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 28px 32px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+.ak-app .ak-meet-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 22px;
+  padding: 36px;
+  border-radius: 36px;
+  background: #fff;
+  box-shadow: 0 14px 44px rgba(120, 100, 60, 0.14);
+}
+.ak-app .ak-meet-card .ak-hero-badge {
+  align-self: flex-start;
+  font-size: 14px;
+}
+.ak-app .ak-meet-card h1 {
+  margin: 0;
+  font: 600 40px / 1.1 var(--ak-font-head);
+}
+.ak-app .ak-meet-lead {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.5;
+  color: var(--ak-muted);
+}
+.ak-app .ak-meet-pet {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px;
+  border-radius: 28px;
+  background: var(--ak-bg);
+}
+.ak-app .ak-meet-pet-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+}
+.ak-app .ak-meet-grow {
+  flex: 1;
+  min-width: 0;
+}
+.ak-app .ak-meet-age {
+  max-width: 220px;
+}
+.ak-app .ak-meet textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 22px;
+  border: 2px solid var(--ak-border);
+  border-radius: 22px;
+  background: #fff;
+  color: var(--ak-ink);
+  font: 600 16px / 1.4 var(--ak-font-body);
+  resize: none;
+}
+.ak-app .ak-meet textarea:focus-visible {
+  outline: 2px solid var(--ak-sage);
+  outline-offset: 2px;
+  border-color: var(--ak-sage);
+}
