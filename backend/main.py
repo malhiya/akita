@@ -5,6 +5,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlmodel import SQLModel, Session, col, create_engine, select
 from suggestions import Suggestion, SuggestRequest, suggest_fix
 from conflicts import busy_occurrence, busy_overlaps, detect_conflicts
@@ -17,6 +18,8 @@ from models import (
     Occurrence,
     Owner,
     OwnerCreate,
+    OwnerCreated,
+    OwnerRead,
     Pet,
     PetCreate,
     PetUpdate,
@@ -25,12 +28,13 @@ from models import (
     TaskRead,
     TaskUpdate,
     BusyBlock,
-    BusyRead, 
+    BusyRead,
     CalendarImportResult,
     CalendarUpload,
     ShareLink,
     ShareRead
 )
+from owner_access import create_owner as create_owner_with_code, owner_for_code
 from parse_service import ParseRequest, ParseResponse, parse_lines
 from recurrence import build_rrule, expand_occurrences, parse_rrule
 from calendar_import import CalendarImportError, parse_busy_blocks, split_by_day
@@ -63,6 +67,27 @@ def get_ai_client():
 
 AiClientDep = Annotated[Any, Depends(get_ai_client)]
 
+# The access code arrives as "Authorization: Bearer <code>". auto_error=False lets us answer
+# with our own 401, and keeps a missing header and a wrong code looking identical.
+bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def get_current_owner(
+    session: SessionDep,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+) -> Owner:
+    owner = owner_for_code(session, credentials.credentials if credentials else None)
+    if owner is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Missing or invalid access code",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return owner
+
+
+CurrentOwner = Annotated[Owner, Depends(get_current_owner)]
+
 app = FastAPI()
 
 app.add_middleware(
@@ -83,16 +108,20 @@ def read_root():
     return {"status": "ok"}
 
 
-@app.post("/owners", response_model=Owner)
+@app.post("/owners", response_model=OwnerCreated)
 def create_owner(owner_in: OwnerCreate, session: SessionDep):
-    owner = Owner(name=owner_in.name)
-    session.add(owner)
-    session.commit()
-    session.refresh(owner)
+    """Create a guest. The access code in the response is shown once and never stored."""
+    owner, code = create_owner_with_code(session, owner_in.name)
+    return OwnerCreated(id=owner.id, name=owner.name, access_code=code)
+
+
+@app.get("/me", response_model=OwnerRead)
+def read_me(owner: CurrentOwner):
+    """Who does this access code belong to? Used to check a code when someone enters it."""
     return owner
 
 
-@app.get("/owners/{owner_id}", response_model=Owner)
+@app.get("/owners/{owner_id}", response_model=OwnerRead)
 def get_owner(owner_id: int, session: SessionDep):
     owner = session.get(Owner, owner_id)
     if not owner:

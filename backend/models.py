@@ -69,6 +69,16 @@ class Owner(SQLModel, table=True):
 class OwnerCreate(SQLModel):
     name: str
 
+class OwnerRead(SQLModel):
+    """What the API shows about an owner. Never includes the access code hash."""
+    id: int
+    name: str
+
+
+class OwnerCreated(OwnerRead):
+    """Returned once, when a guest is created: the only time the access code is shown."""
+    access_code: str
+
 class Pet(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     owner_id: int = Field(foreign_key="owner.id")
