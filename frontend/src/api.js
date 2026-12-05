@@ -28,6 +28,13 @@ export function clearAccessCode() {
   }
 }
 
+// Tidy a typed or pasted code: drop spaces, dashes and anything else that isn't a letter or digit,
+// capitalise, and group in fours: "abcd efgh..." -> "ABCD-EFGH-...".
+export function formatAccessCode(input) {
+  const raw = (input || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  return raw.match(/.{1,4}/g)?.join("-") ?? "";
+}
+
 // Every request to the backend goes through here, so the access code is added in this one place.
 //
 // options.accessCode (optional) overrides the stored code: pass a code to check it, or null to
@@ -43,7 +50,7 @@ export async function apiFetch(path, options = {}) {
   const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
 
   if (res.status === 401 && code && !explicit) {
-    // The stored code isn't valid any more: forget it and start over from the welcome screen.
+    // The stored code isn't valid any more: forget it and start over from the home screen.
     clearAccessCode();
     window.location.reload();
     // Never settle, so callers don't try to use the error body while the page reloads.

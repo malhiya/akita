@@ -8,6 +8,8 @@ import TopBar from "./TopBar";
 import TaskModal from "./TaskModal";
 import Home from "./Home";
 import MeetPets from "./MeetPets";
+import SaveCode from "./SaveCode";
+import EnterCode from "./EnterCode";
 import Avatar from "./Avatar";
 import { NoteIcon, PencilIcon } from "./icons";
 import { PriorityDot, PriorityPill } from "./PriorityBadge";
@@ -93,7 +95,8 @@ function hourLabel(h) {
 function App() {
   const [owner, setOwner] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [screen, setScreen] = useState("home"); // which signed-out screen: "home" or "meet"
+  const [screen, setScreen] = useState("home"); // signed-out screen: "home", "meet" or "enter"
+  const [newGuest, setNewGuest] = useState(null); // a guest just created, until their code is saved
   const guestRef = useRef(null); // a guest being set up, so a retry doesn't create a second one
   const [pets, setPets] = useState([]);
   const [newPet, setNewPet] = useState(EMPTY_PET);
@@ -190,7 +193,7 @@ function App() {
     );
   }
 
-  // First run: create the guest, keep its access code, add the starting pets, then open the app.
+  // First run: create the guest, keep its access code, add the starting pets, then show the code.
   // Throws an Error with a friendly message if a step fails; calling it again carries on from
   // where it stopped (it assumes the pets list is unchanged between tries).
   async function createGuest(name, petsToAdd) {
@@ -204,7 +207,7 @@ function App() {
       if (!res.ok) throw new Error("Couldn't set things up. Please try again.");
       const created = await res.json();
       saveAccessCode(created.access_code);
-      guestRef.current = { id: created.id, name: created.name, added: 0 };
+      guestRef.current = { id: created.id, name: created.name, code: created.access_code, added: 0 };
     }
 
     const guest = guestRef.current;
@@ -220,7 +223,12 @@ function App() {
     }
 
     guestRef.current = null;
-    setOwner({ id: guest.id, name: guest.name });
+    setNewGuest({
+      id: guest.id,
+      name: guest.name,
+      code: guest.code,
+      petNames: petsToAdd.map((p) => p.name),
+    });
   }
 
   async function handleAddPet(e) {
@@ -327,13 +335,32 @@ function App() {
     );
   }
 
-  // Not signed in: the home screen, then "Meet your pets" for a new guest.
+  // Not signed in: the first-run screens.
   if (!owner) {
-    return screen === "meet" ? (
-      <MeetPets onBack={() => setScreen("home")} onFinish={createGuest} />
-    ) : (
-      <Home onStart={() => setScreen("meet")} />
-    );
+    if (newGuest) {
+      return (
+        <SaveCode
+          guest={newGuest}
+          onContinue={() => {
+            setOwner({ id: newGuest.id, name: newGuest.name });
+            setNewGuest(null);
+          }}
+        />
+      );
+    }
+    if (screen === "meet") {
+      return <MeetPets onBack={() => setScreen("home")} onFinish={createGuest} />;
+    }
+    if (screen === "enter") {
+      return (
+        <EnterCode
+          onBack={() => setScreen("home")}
+          onSignedIn={setOwner}
+          onStartFresh={() => setScreen("meet")}
+        />
+      );
+    }
+    return <Home onStart={() => setScreen("meet")} onEnterCode={() => setScreen("enter")} />;
   }
 
   const petName = (id) => pets.find((p) => p.id === id)?.name ?? "Unknown";

@@ -51,12 +51,13 @@ const FEATURES = [
   },
 ];
 
-export default function Home({ onStart }) {
+export default function Home({ onStart, onEnterCode }) {
   return (
     <div className="ak-app">
       <div className="ak-home">
         <header className="ak-home-top">
           <Brand />
+          <Button onClick={onEnterCode}>I have an access code</Button>
         </header>
 
         <section className="ak-hero">
@@ -67,9 +68,14 @@ export default function Home({ onStart }) {
               Type your pets' tasks in plain words, see them on one calendar, and share it with the
               people who help.
             </p>
-            <Button variant="primary" className="ak-home-cta" onClick={onStart}>
-              Try as guest
-            </Button>
+            <div className="ak-hero-actions">
+              <Button variant="primary" className="ak-home-cta" onClick={onStart}>
+                Try as guest
+              </Button>
+              <Button className="ak-home-cta" onClick={onEnterCode}>
+                I have an access code
+              </Button>
+            </div>
             <p className="ak-hero-note">
               No account needed. You'll get a private access code, so you can find your pets again on
               any device.
