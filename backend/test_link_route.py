@@ -63,11 +63,11 @@ def test_link_unknown_task_is_404(client):
     assert client.post("/tasks/link", json={"task_ids": [a, 999]}).status_code == 404
 
 
-def test_link_across_owners_is_rejected(client):
+def test_link_across_owners_is_not_found(client):
     a = make_task(client, make_pet(client, make_owner(client, "A"), "Kat"))
     b = make_task(client, make_pet(client, make_owner(client, "B"), "Max"))
-    assert client.post("/tasks/link", json={"task_ids": [a, b]}).status_code == 422
-
+    # signed in as B, A's task counts as missing
+    assert client.post("/tasks/link", json={"task_ids": [a, b]}).status_code == 404
 
 def test_link_needs_two_different_tasks(client):
     owner = make_owner(client)

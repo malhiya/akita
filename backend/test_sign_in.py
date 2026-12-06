@@ -83,8 +83,8 @@ def test_owners_created_before_codes_cannot_sign_in(client, session):
     assert res.status_code == 401
 
 
-def test_the_sign_in_error_does_not_say_whether_a_code_exists(client):
+def test_the_sign_in_error_does_not_say_whether_a_code_exists(client, anon):
     _, code = make_owner(client)
-    missing = client.get("/me")
-    wrong = client.get("/me", headers=bearer(wrong_version(code)))
+    missing = anon.get("/me")
+    wrong = anon.get("/me", headers=bearer(wrong_version(code)))
     assert missing.json() == wrong.json()

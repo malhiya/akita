@@ -41,9 +41,8 @@ def test_one_time_task_has_no_rrule(client):
     assert response.json()["rrule"] is None
 
 
-def test_task_for_nonexistent_pet_returns_404(client):
+def test_task_for_nonexistent_pet_returns_404(client, signed_in):
     assert client.post("/pets/999/tasks", json=TASK).status_code == 404
-
 
 def test_invalid_priority_returns_422(client):
     pet = make_pet(client)
@@ -66,9 +65,15 @@ def test_list_owner_tasks_spans_pets_and_excludes_other_owners(client):
     pet2 = client.post(f"/owners/{owner_a['id']}/pets", json={"name": "Whiskers", "species": "Cat", "age": 5}).json()
     pet3 = client.post(f"/owners/{owner_b['id']}/pets", json={"name": "Rex", "species": "Dog", "age": 2}).json()
 
-    for pet in (pet1, pet2, pet3):
-        client.post(f"/pets/{pet['id']}/tasks", json=TASK)
-
+        # each owner adds tasks to their own pets, so each request carries that owner's code
+    for owner, pets in ((owner_a, (pet1, pet2)), (owner_b, (pet3,))):
+        for pet in pets:
+            client.post(
+                f"/pets/{pet['id']}/tasks",
+                json=TASK,
+                headers={"Authorization": f"Bearer {owner['access_code']}"},
+            )
+            
     tasks = client.get(f"/owners/{owner_a['id']}/tasks").json()
     assert len(tasks) == 2
 
@@ -116,13 +121,11 @@ def test_schedule_excludes_other_owners(client):
     assert schedule(client, other["id"], "2026-10-10", "2026-10-16").json() == []
 
 
-def test_schedule_rejects_reversed_range(client):
+def test_schedule_rejects_reversed_range(client, signed_in):
     assert schedule(client, 1, "2026-10-16", "2026-10-10").status_code == 422
 
-
-def test_schedule_rejects_huge_range(client):
+def test_schedule_rejects_huge_range(client, signed_in):
     assert schedule(client, 1, "2026-01-01", "2028-01-01").status_code == 422
-
 
 def new_task(client, **overrides):
     pet = make_pet(client)
@@ -137,9 +140,8 @@ def test_get_task_includes_frequency_and_day(client):
     assert data["rrule"] == "RRULE:FREQ=WEEKLY;BYDAY=SA"
 
 
-def test_get_missing_task_returns_404(client):
+def test_get_missing_task_returns_404(client, signed_in):
     assert client.get("/tasks/999").status_code == 404
-
 
 def test_patch_time_only(client):
     task = new_task(client)
@@ -198,5 +200,5 @@ def test_patch_null_required_field_returns_422(client):
     assert client.patch(f"/tasks/{task['id']}", json={"start_date": None}).status_code == 422
 
 
-def test_patch_missing_task_returns_404(client):
+def test_patch_missing_task_returns_404(client, signed_in):
     assert client.patch("/tasks/999", json={"name": "x"}).status_code == 404

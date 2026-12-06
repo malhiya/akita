@@ -67,9 +67,9 @@ def test_creating_twice_returns_the_same_link(client):
 
 
 def test_unknown_owner_cannot_have_a_link(client):
+    make_owner(client)  # sign in: with no code these would be 401s
     assert client.post("/owners/999/share").status_code == 404
     assert client.get("/owners/999/share").status_code == 404
-
 
 def test_revoking_deletes_the_link_and_kills_the_feed(client):
     owner = make_owner(client)

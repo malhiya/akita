@@ -88,6 +88,31 @@ def get_current_owner(
 
 CurrentOwner = Annotated[Owner, Depends(get_current_owner)]
 
+
+# Another owner's things answer exactly like things that don't exist (404), so nobody can
+# learn whether an id belongs to someone else.
+
+def require_owner(owner: Owner, owner_id: int) -> None:
+    """The route is about owner_id: it must be the signed-in owner."""
+    if owner_id != owner.id:
+        raise HTTPException(status_code=404, detail="Owner not found")
+
+
+def owned_pet(session: Session, owner: Owner, pet_id: int) -> Pet:
+    pet = session.get(Pet, pet_id)
+    if not pet or pet.owner_id != owner.id:
+        raise HTTPException(status_code=404, detail="Pet not found")
+    return pet
+
+
+def owned_task(session: Session, owner: Owner, task_id: int) -> Task:
+    task = session.get(Task, task_id)
+    pet = session.get(Pet, task.pet_id) if task else None
+    if not task or not pet or pet.owner_id != owner.id:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return task
+
+
 app = FastAPI()
 
 app.add_middleware(
@@ -122,18 +147,14 @@ def read_me(owner: CurrentOwner):
 
 
 @app.get("/owners/{owner_id}", response_model=OwnerRead)
-def get_owner(owner_id: int, session: SessionDep):
-    owner = session.get(Owner, owner_id)
-    if not owner:
-        raise HTTPException(status_code=404, detail="Owner not found")
+def get_owner(owner_id: int, owner: CurrentOwner):
+    require_owner(owner, owner_id)
     return owner
 
 
 @app.post("/owners/{owner_id}/pets", response_model=Pet)
-def create_pet(owner_id: int, pet_in: PetCreate, session: SessionDep):
-    owner = session.get(Owner, owner_id)
-    if not owner:
-        raise HTTPException(status_code=404, detail="Owner not found")
+def create_pet(owner_id: int, pet_in: PetCreate, session: SessionDep, owner: CurrentOwner):
+    require_owner(owner, owner_id)
     pet = Pet(**pet_in.model_dump(), owner_id=owner_id)
     session.add(pet)
     session.commit()
@@ -142,16 +163,15 @@ def create_pet(owner_id: int, pet_in: PetCreate, session: SessionDep):
 
 
 @app.get("/owners/{owner_id}/pets", response_model=list[Pet])
-def list_pets(owner_id: int, session: SessionDep):
+def list_pets(owner_id: int, session: SessionDep, owner: CurrentOwner):
+    require_owner(owner, owner_id)
     pets = session.exec(select(Pet).where(Pet.owner_id == owner_id)).all()
     return pets
 
 
 @app.patch("/pets/{pet_id}", response_model=Pet)
-def update_pet(pet_id: int, pet_in: PetUpdate, session: SessionDep):
-    pet = session.get(Pet, pet_id)
-    if not pet:
-        raise HTTPException(status_code=404, detail="Pet not found")
+def update_pet(pet_id: int, pet_in: PetUpdate, session: SessionDep, owner: CurrentOwner):
+    pet = owned_pet(session, owner, pet_id)
     update_data = pet_in.model_dump(exclude_unset=True)
     for key, value in update_data.items():
         setattr(pet, key, value)
@@ -162,10 +182,8 @@ def update_pet(pet_id: int, pet_in: PetUpdate, session: SessionDep):
 
 
 @app.delete("/pets/{pet_id}")
-def delete_pet(pet_id: int, session: SessionDep):
-    pet = session.get(Pet, pet_id)
-    if not pet:
-        raise HTTPException(status_code=404, detail="Pet not found")
+def delete_pet(pet_id: int, session: SessionDep, owner: CurrentOwner):
+    pet = owned_pet(session, owner, pet_id)
 
     for task in session.exec(select(Task).where(Task.pet_id == pet_id)).all():
         session.delete(task)
@@ -175,10 +193,8 @@ def delete_pet(pet_id: int, session: SessionDep):
     return {"ok": True}
 
 @app.post("/pets/{pet_id}/tasks", response_model=Task)
-def create_task(pet_id: int, task_in: TaskCreate, session: SessionDep):
-    pet = session.get(Pet, pet_id)
-    if not pet:
-        raise HTTPException(status_code=404, detail="Pet not found")
+def create_task(pet_id: int, task_in: TaskCreate, session: SessionDep, owner: CurrentOwner):
+    owned_pet(session, owner, pet_id)
 
     rrule = build_rrule(task_in.frequency, task_in.scheduled_day)
     data = task_in.model_dump(exclude={"frequency", "scheduled_day"})
@@ -190,21 +206,21 @@ def create_task(pet_id: int, task_in: TaskCreate, session: SessionDep):
 
 
 @app.get("/pets/{pet_id}/tasks", response_model=list[Task])
-def list_tasks(pet_id: int, session: SessionDep):
+def list_tasks(pet_id: int, session: SessionDep, owner: CurrentOwner):
+    owned_pet(session, owner, pet_id)
     return session.exec(select(Task).where(Task.pet_id == pet_id)).all()
 
 
 @app.delete("/tasks/{task_id}")
-def delete_task(task_id: int, session: SessionDep):
-    task = session.get(Task, task_id)
-    if not task:
-        raise HTTPException(status_code=404, detail="Task not found")
+def delete_task(task_id: int, session: SessionDep, owner: CurrentOwner):
+    task = owned_task(session, owner, task_id)
     session.delete(task)
     session.commit()
     return {"ok": True}
 
 @app.get("/owners/{owner_id}/tasks", response_model=list[Task])
-def list_owner_tasks(owner_id: int, session: SessionDep):
+def list_owner_tasks(owner_id: int, session: SessionDep, owner: CurrentOwner):
+    require_owner(owner, owner_id)
     return session.exec(
         select(Task).join(Pet).where(Pet.owner_id == owner_id)
     ).all()
@@ -254,15 +270,18 @@ def get_schedule(
     start: date,
     end: date,
     session: SessionDep,
+    owner: CurrentOwner,
     pet_id: int | None = None,
 ):
+    require_owner(owner, owner_id)
     check_range(start, end)
     occurrences, _ = collect_occurrences(session, owner_id, start, end, pet_id)
     return merge_grouped(occurrences)
 
 
 @app.get("/conflicts", response_model=list[Conflict])
-def get_conflicts(owner_id: int, start: date, end: date, session: SessionDep):
+def get_conflicts(owner_id: int, start: date, end: date, session: SessionDep, owner: CurrentOwner):
+    require_owner(owner, owner_id)
     check_range(start, end)
     occurrences, tasks = collect_occurrences(session, owner_id, start, end)
     # one day past the end, so an event running past midnight meets early-morning busy time
@@ -271,7 +290,10 @@ def get_conflicts(owner_id: int, start: date, end: date, session: SessionDep):
 
 
 @app.post("/conflicts/suggest", response_model=Suggestion)
-def suggest_conflict_fix(req: SuggestRequest, session: SessionDep, client: AiClientDep):
+def suggest_conflict_fix(
+    req: SuggestRequest, session: SessionDep, client: AiClientDep, owner: CurrentOwner
+):
+    require_owner(owner, req.owner_id)
     if not req.dates:
         raise HTTPException(status_code=422, detail="dates cannot be empty")
     first, last = min(req.dates), max(req.dates)
@@ -301,9 +323,10 @@ def suggest_conflict_fix(req: SuggestRequest, session: SessionDep, client: AiCli
 IMPORT_DAYS = 120
 
 @app.post("/owners/{owner_id}/calendar", response_model=CalendarImportResult)
-def import_calendar(owner_id: int, upload: CalendarUpload, session: SessionDep):
-    if not session.get(Owner, owner_id):
-        raise HTTPException(status_code=404, detail="Owner not found")
+def import_calendar(
+    owner_id: int, upload: CalendarUpload, session: SessionDep, owner: CurrentOwner
+):
+    require_owner(owner, owner_id)
     first = upload.today or date.today()
     last = first + timedelta(days=IMPORT_DAYS)
     try:
@@ -322,7 +345,8 @@ def import_calendar(owner_id: int, upload: CalendarUpload, session: SessionDep):
 
 
 @app.get("/owners/{owner_id}/busy", response_model=list[BusyRead])
-def list_busy(owner_id: int, start: date, end: date, session: SessionDep):
+def list_busy(owner_id: int, start: date, end: date, session: SessionDep, owner: CurrentOwner):
+    require_owner(owner, owner_id)
     check_range(start, end)
     rows = session.exec(
         select(BusyBlock)
@@ -339,28 +363,22 @@ def list_busy(owner_id: int, start: date, end: date, session: SessionDep):
 
 
 @app.delete("/owners/{owner_id}/calendar")
-def clear_calendar(owner_id: int, session: SessionDep):
-    if not session.get(Owner, owner_id):
-        raise HTTPException(status_code=404, detail="Owner not found")
+def clear_calendar(owner_id: int, session: SessionDep, owner: CurrentOwner):
+    require_owner(owner, owner_id)
     for old in session.exec(select(BusyBlock).where(BusyBlock.owner_id == owner_id)).all():
         session.delete(old)
     session.commit()
     return {"ok": True}
 
 @app.post("/tasks/link", response_model=LinkResponse)
-def link_tasks(req: LinkRequest, session: SessionDep):
+def link_tasks(req: LinkRequest, session: SessionDep, owner: CurrentOwner):
     """Give several tasks one shared group_id so they show as one calendar event."""
     ids = list(dict.fromkeys(req.task_ids))
     if len(ids) < 2:
         raise HTTPException(status_code=422, detail="need at least two different tasks to link")
 
-    tasks = [session.get(Task, i) for i in ids]
-    if any(t is None for t in tasks):
-        raise HTTPException(status_code=404, detail="Task not found")
-
-    owners = {session.get(Pet, t.pet_id).owner_id for t in tasks}
-    if len(owners) != 1:
-        raise HTTPException(status_code=422, detail="tasks belong to different owners")
+    # Every task must be the signed-in owner's; anyone else's counts as not found.
+    tasks = [owned_task(session, owner, i) for i in ids]
 
     existing = sorted({t.group_id for t in tasks if t.group_id})
     group_id = existing[0] if existing else uuid.uuid4().hex
@@ -385,18 +403,13 @@ def to_read(task: Task) -> TaskRead:
 
 
 @app.get("/tasks/{task_id}", response_model=TaskRead)
-def get_task(task_id: int, session: SessionDep):
-    task = session.get(Task, task_id)
-    if not task:
-        raise HTTPException(status_code=404, detail="Task not found")
-    return to_read(task)
+def get_task(task_id: int, session: SessionDep, owner: CurrentOwner):
+    return to_read(owned_task(session, owner, task_id))
 
 
 @app.patch("/tasks/{task_id}", response_model=TaskRead)
-def update_task(task_id: int, task_in: TaskUpdate, session: SessionDep):
-    task = session.get(Task, task_id)
-    if not task:
-        raise HTTPException(status_code=404, detail="Task not found")
+def update_task(task_id: int, task_in: TaskUpdate, session: SessionDep, owner: CurrentOwner):
+    task = owned_task(session, owner, task_id)
 
     changes = task_in.model_dump(exclude_unset=True)
     frequency = changes.pop("frequency", None)
@@ -435,10 +448,9 @@ def update_task(task_id: int, task_in: TaskUpdate, session: SessionDep):
 
 
 @app.post("/parse", response_model=ParseResponse)
-def parse_tasks(req: ParseRequest, session: SessionDep, client: AiClientDep):
-    if not session.get(Owner, req.owner_id):
-        raise HTTPException(status_code=404, detail="Owner not found")
-    pets = session.exec(select(Pet).where(Pet.owner_id == req.owner_id)).all()
+def parse_tasks(req: ParseRequest, session: SessionDep, client: AiClientDep, owner: CurrentOwner):
+    require_owner(owner, req.owner_id)
+    pets = session.exec(select(Pet).where(Pet.owner_id == owner.id)).all()
     if req.pet_id is not None and req.pet_id not in {p.id for p in pets}:
         raise HTTPException(status_code=404, detail="Pet not found")
     return parse_lines(client, pets, req.text, req.pet_id, req.today or date.today())
@@ -455,25 +467,24 @@ def owner_from_token(session: Session, token: str) -> int:
 
 
 @app.get("/owners/{owner_id}/share", response_model=ShareRead)
-def get_share(owner_id: int, session: SessionDep):
+def get_share(owner_id: int, session: SessionDep, owner: CurrentOwner):
     """Does this owner have a link yet? token is null if not."""
-    if not session.get(Owner, owner_id):
-        raise HTTPException(status_code=404, detail="Owner not found")
+    require_owner(owner, owner_id)
     link = session.exec(select(ShareLink).where(ShareLink.owner_id == owner_id)).first()
     return ShareRead(token=link.token if link else None)
 
 
 @app.post("/owners/{owner_id}/share", response_model=ShareRead)
-def create_share(owner_id: int, session: SessionDep):
+def create_share(owner_id: int, session: SessionDep, owner: CurrentOwner):
     """Create the owner's share link, or return the one they already have."""
-    if not session.get(Owner, owner_id):
-        raise HTTPException(status_code=404, detail="Owner not found")
+    require_owner(owner, owner_id)
     return ShareRead(token=get_or_create_link(session, owner_id).token)
 
 
 @app.delete("/owners/{owner_id}/share", status_code=204)
-def delete_share(owner_id: int, session: SessionDep):
+def delete_share(owner_id: int, session: SessionDep, owner: CurrentOwner):
     """Revoke the link. Anyone using it gets a 404 from then on."""
+    require_owner(owner, owner_id)
     revoke_link(session, owner_id)
 
 

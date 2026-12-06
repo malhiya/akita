@@ -39,9 +39,8 @@ def test_parse_returns_drafts_and_saves_nothing(client):
     assert client.get(f"/owners/{owner_id}/tasks").json() == []
 
 
-def test_parse_unknown_owner_is_404(client):
+def test_parse_unknown_owner_is_404(client, signed_in):
     assert client.post("/parse", json={"owner_id": 999, "text": "walk Max"}).status_code == 404
-
 
 def test_parse_rejects_a_pet_from_another_owner(client):
     owner_a = make_owner(client, "A")

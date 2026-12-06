@@ -69,10 +69,8 @@ def test_missing_timezone_is_422(client):
     resp = client.post(f"/owners/{owner}/calendar", json={"ics": ics(DENTIST)})
     assert resp.status_code == 422
 
-
-def test_upload_for_an_unknown_owner_is_404(client):
+def test_upload_for_an_unknown_owner_is_404(client, signed_in):
     assert upload(client, 999, ics(DENTIST)).status_code == 404
-
 
 def test_busy_range_only_returns_blocks_in_range(client):
     owner = make_owner(client)
@@ -93,10 +91,8 @@ def test_clearing_the_calendar_removes_the_blocks(client):
     assert client.delete(f"/owners/{owner}/calendar").status_code == 200
     assert client.get(f"/owners/{owner}/busy", params=WEEK).json() == []
 
-
-def test_clearing_for_an_unknown_owner_is_404(client):
+def test_clearing_for_an_unknown_owner_is_404(client, signed_in):
     assert client.delete("/owners/999/calendar").status_code == 404
-
 
 def test_an_event_across_midnight_comes_back_as_two_pieces(client):
     owner = make_owner(client)

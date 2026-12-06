@@ -11,13 +11,12 @@ def test_create_pet(client):
     assert data["owner_id"] == owner["id"]
 
 
-def test_create_pet_for_nonexistent_owner_returns_404(client):
+def test_create_pet_for_nonexistent_owner_returns_404(client, signed_in):
     response = client.post(
         "/owners/999/pets",
         json={"name": "Buddy", "species": "Dog", "age": 3},
     )
     assert response.status_code == 404
-
 
 def test_list_pets_only_returns_this_owners_pets(client):
     owner_a = client.post("/owners", json={"name": "Alex"}).json()
